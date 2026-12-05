@@ -12,6 +12,8 @@ import sys
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 CREDENTIAL = re.compile(r'password|api[_-]?key|secret|private[_-]?key|seed\s+phrase', re.I)
+REMOTE_SRC_TAGS = frozenset({'script', 'iframe', 'frame', 'img', 'audio', 'video', 'source', 'track', 'embed', 'input'})
+REMOTE_LINK_RELS = frozenset({'stylesheet', 'preload', 'modulepreload', 'icon', 'manifest', 'prefetch', 'preconnect', 'dns-prefetch'})
 
 
 def spreadsheet_safe(value):
@@ -27,16 +29,32 @@ class Inspector(HTMLParser):
         self.title_parts = []
         self.form = False
         self.remote_scripts = 0
+        self.remote_resources = 0
+
+    @staticmethod
+    def is_remote_url(value):
+        return bool(value and re.match(r'^(https?:)?//', value.strip(), re.I))
 
     def handle_starttag(self, tag, attrs):
         if tag == 'title':
             self.in_title = True
         elif tag == 'form':
             self.form = True
-        elif tag == 'script':
-            for name, value in attrs:
-                if name == 'src' and value and re.match(r'^(https?:)?//', value.strip(), re.I):
-                    self.remote_scripts += 1
+
+        # Static network-bearing attributes. This intentionally avoids anchors,
+        # arbitrary data attributes, and CSS/JS parsing to limit false positives.
+        values = {name.lower(): (value or '') for name, value in attrs}
+        if tag == 'script' and self.is_remote_url(values.get('src')):
+            self.remote_scripts += 1
+
+        remote = tag in REMOTE_SRC_TAGS and self.is_remote_url(values.get('src'))
+        if tag == 'object' and self.is_remote_url(values.get('data')):
+            remote = True
+        if tag == 'link' and self.is_remote_url(values.get('href')):
+            rels = set(values.get('rel', '').lower().split())
+            remote = bool(rels & REMOTE_LINK_RELS)
+        if remote:
+            self.remote_resources += 1
 
     def handle_endtag(self, tag):
         if tag == 'title':
@@ -82,10 +100,12 @@ def scan(source):
             if not title: flags.append('MISSING_TITLE')
             if parser.form: flags.append('REVIEW_FORM_PRIVACY')
             if parser.remote_scripts: flags.append('REVIEW_REMOTE_SCRIPTS')
+            if parser.remote_resources: flags.append('REVIEW_EXTERNAL_RESOURCES')
             if risk: flags.append('REVIEW_CREDENTIAL_LIKE_TEXT')
             records.append({'path': str(p.relative_to(source)), 'title': title, 'bytes': len(raw),
                             'has_form': 'yes' if parser.form else 'no',
                             'remote_script_count': parser.remote_scripts,
+                            'remote_resource_count': parser.remote_resources,
                             'credential_marker': 'yes' if risk else 'no', 'flags': flags})
     return records, skipped
 
@@ -103,7 +123,7 @@ def run(source, out):
     # Never overwrite previous review work, symlinks, or unrelated files.
     if catalog.exists() or catalog.is_symlink() or report.exists() or report.is_symlink():
         raise ValueError('Output files already exist; choose a new output directory')
-    fields = ['path', 'title', 'bytes', 'has_form', 'remote_script_count', 'credential_marker']
+    fields = ['path', 'title', 'bytes', 'has_form', 'remote_script_count', 'remote_resource_count', 'credential_marker']
     catalog_created = False
     report_created = False
     try:
