@@ -33,7 +33,7 @@ class AuditTests(unittest.TestCase):
         row = self.read()[0]
         self.assertEqual(row['path'], 'a, one.html')
         self.assertEqual(row['title'], 'Hello, world')
-        self.assertEqual((row['has_form'], row['remote_script_count'], row['credential_marker']), ('yes', '1', 'yes'))
+        self.assertEqual((row['has_form'], row['remote_script_count'], row['remote_resource_count'], row['credential_marker']), ('yes', '1', '1', 'yes'))
         report = (self.out / 'release-gate.md').read_text()
         self.assertIn('REVIEW_FORM_PRIVACY', report)
         self.assertNotIn(' password', report)
@@ -42,6 +42,23 @@ class AuditTests(unittest.TestCase):
         self.add('x.HTML', '<title>OK</title><a href="https://example.invalid">x</a><!-- <script src="https://bad"> --><script src="//cdn.invalid/a.js"></script><script src="local.js"></script>')
         audit.run(self.source, self.out)
         self.assertEqual(self.read()[0]['remote_script_count'], '1')
+
+    def test_external_resources_are_counted_without_anchor_false_positives(self):
+        html = ('<title>Review</title>'
+                '<script src="HTTPS://cdn.example/script.js"></script>'
+                '<iframe src="//media.example/frame"></iframe>'
+                '<img src="https://images.example/photo.png">'
+                '<link rel="stylesheet preload" href="https://cdn.example/theme.css">'
+                '<object data="https://media.example/embed"></object>'
+                '<a href="https://example.invalid/page">link</a>'
+                '<link rel="canonical" href="https://example.invalid/canonical">'
+                '<img src="data:image/png;base64,abc">')
+        self.add('resources.html', html)
+        audit.run(self.source, self.out)
+        row = self.read()[0]
+        self.assertEqual(row['remote_script_count'], '1')
+        self.assertEqual(row['remote_resource_count'], '5')
+        self.assertIn('REVIEW_EXTERNAL_RESOURCES', (self.out / 'release-gate.md').read_text())
 
     def test_missing_title(self):
         self.add('a.html', '<h1>No title</h1>')
