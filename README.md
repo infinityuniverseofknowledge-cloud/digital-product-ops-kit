@@ -17,13 +17,17 @@ A lightweight, review-first system for cataloging static HTML projects and prepa
 
 Publishing, pricing and external submissions require human review and explicit approval.
 
+## Release Desk MVP
+
+The repository includes a local-only review tracker in [`release_desk/`](release_desk/README.md). It records project checks and follow-up notes in browser storage, supports JSON backup/restore, and can filter records by name, version, source, or notes. It is not a hosted SaaS and does not publish products, transmit data, or replace human review.
+
 ## HTML audit
 
 ```bash
 sh audit_html_batch.sh path/to/projects output
 ```
 
-The audit produces a catalog and release queue. It detects only basic static indicators. Manually test every project before public claims or sale.
+The Python standard-library scanner reads HTML as data without running scripts or making network requests. It limits files to 5 MiB, skips symlinks, refuses to overwrite output, escapes spreadsheet-formula-like cells, and fails instead of silently reporting partial results. Results are heuristic indicators only—not a security audit or release approval; filenames and titles may still contain sensitive data. See the implementation and limitations in [`audit_html_batch.py`](audit_html_batch.py) and review every proposed release manually.
 
 ## Current verified run
 
