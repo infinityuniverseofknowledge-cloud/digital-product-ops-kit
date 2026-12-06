@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Painel local e offline para registrar revisões humanas de produtos HTML estáticos.">
+  <title>Release Desk — Infinity Knowledge</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="core.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <p class="eyebrow">INFINITY KNOWLEDGE · FERRAMENTA LOCAL</p>
+      <h1>Release Desk</h1>
+      <p>Registre revisões e pendências de produtos estáticos. Os dados ficam neste navegador; não há conta, servidor de aplicação, sincronização ou envio de dados.</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="privacy" aria-label="Aviso de privacidade">
+      <strong>Uso local:</strong> não salve senhas, dados pessoais, segredos ou evidências confidenciais. Este checklist não é auditoria de segurança nem aprovação de venda.
+    </section>
+    <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+    <button id="reset-invalid" type="button" hidden>Substituir armazenamento inválido</button>
+
+    <section class="panel" aria-labelledby="new-title">
+      <h2 id="new-title">Novo registro</h2>
+      <form id="new-project">
+        <label>Nome do projeto <input name="name" maxlength="120" required autocomplete="off"></label>
+        <label>Versão <input name="version" maxlength="80" autocomplete="off"></label>
+        <label>Data da revisão <input name="reviewDate" type="date"></label>
+        <label>Origem / commit <input name="source" maxlength="240" autocomplete="off"></label>
+        <button type="submit">Adicionar projeto</button>
+      </form>
+    </section>
+
+    <section class="toolbar" aria-label="Busca, resumo e backups">
+      <p id="totals" aria-live="polite"></p>
+      <label class="filter-control" for="project-filter">Buscar projeto
+        <input id="project-filter" type="search" maxlength="120" autocomplete="off" aria-label="Filtrar por nome, versão, origem ou notas">
+      </label>
+      <div>
+        <button id="export" type="button">Exportar backup JSON</button>
+        <label class="import-button">Importar backup JSON <input id="import-file" type="file" accept="application/json,.json"></label>
+      </div>
+    </section>
+    <section id="projects" aria-label="Projetos para revisão"></section>
+    <footer>Versão local 1 · Sem dependências externas · Decisão de publicação sempre humana</footer>
+  </main>
+</body>
+</html>
