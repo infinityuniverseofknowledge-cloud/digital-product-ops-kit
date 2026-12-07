@@ -79,18 +79,67 @@
       .some((value) => String(value || '').toLowerCase().includes(needle)));
   }
 
+  function evaluateProject(project) {
+    const checks = project && project.checks && typeof project.checks === 'object' ? project.checks : {};
+    const failedCheckIds = [];
+    const pendingCheckIds = [];
+    const counts = { pass: 0, fail: 0, na: 0, not_reviewed: 0 };
+    for (const check of CHECKS) {
+      const state = VALID_STATES.has(checks[check.id]) ? checks[check.id] : 'not_reviewed';
+      counts[state] += 1;
+      if (state === 'fail') failedCheckIds.push(check.id);
+      if (state === 'not_reviewed') pendingCheckIds.push(check.id);
+    }
+    const status = failedCheckIds.length ? 'hold' : pendingCheckIds.length ? 'incomplete' : 'human_review_required';
+    return {
+      status,
+      checklistComplete: pendingCheckIds.length === 0,
+      releaseAuthorized: false,
+      counts,
+      failedCheckIds,
+      pendingCheckIds
+    };
+  }
+
   function summarize(projects) {
     return projects.reduce((totals, project) => {
       totals.projects += 1;
-      const states = Object.values(project.checks || {});
-      if (states.includes('fail')) totals.hold += 1;
-      else if (states.length === CHECKS.length && states.every((state) => state === 'pass' || state === 'na')) totals.reviewed += 1;
+      const evaluation = evaluateProject(project);
+      if (evaluation.status === 'hold') totals.hold += 1;
+      else if (evaluation.checklistComplete) totals.reviewed += 1;
       else totals.open += 1;
       return totals;
     }, { projects: 0, reviewed: 0, open: 0, hold: 0 });
   }
 
-  const api = Object.freeze({ SCHEMA_VERSION, STORAGE_KEY, CHECKS, emptyState, createProject, normalizeProject, parseBackup, filterProjects, summarize });
+  function buildReport(projects, generatedAt) {
+    if (!Array.isArray(projects) || projects.length > 500) throw new Error('Lista de projetos inválida para relatório.');
+    const timestamp = generatedAt || new Date().toISOString();
+    if (typeof timestamp !== 'string' || Number.isNaN(Date.parse(timestamp))) throw new Error('Data de geração inválida.');
+    return {
+      reportType: 'infinity-knowledge-release-desk-evaluation',
+      schemaVersion: SCHEMA_VERSION,
+      generatedAt: timestamp,
+      timestampNote: 'Horário informado pelo relógio deste dispositivo; não é carimbo certificado.',
+      decisionPolicy: 'Este relatório resume somente o checklist informado. Não comprova testes nem direitos, não aprova venda/publicação e nunca autoriza release.',
+      summary: summarize(projects),
+      projects: projects.map((raw) => {
+        const project = normalizeProject(raw);
+        return {
+          id: project.id,
+          name: project.name,
+          version: project.version,
+          reviewDate: project.reviewDate,
+          source: project.source,
+          notes: project.notes,
+          evaluation: evaluateProject(project),
+          checks: CHECKS.map((check) => ({ id: check.id, label: check.label, state: project.checks[check.id] }))
+        };
+      })
+    };
+  }
+
+  const api = Object.freeze({ SCHEMA_VERSION, STORAGE_KEY, CHECKS, emptyState, createProject, normalizeProject, parseBackup, filterProjects, evaluateProject, summarize, buildReport });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReleaseDeskCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
