@@ -1,6 +1,6 @@
 'use strict';
 
-const { CHECKS, STORAGE_KEY, emptyState, createProject, normalizeProject, parseBackup, filterProjects, summarize } = ReleaseDeskCore;
+const { CHECKS, STORAGE_KEY, emptyState, createProject, parseBackup, filterProjects, evaluateProject, summarize, buildReport } = ReleaseDeskCore;
 const form = document.querySelector('#new-project');
 const list = document.querySelector('#projects');
 const totals = document.querySelector('#totals');
@@ -17,12 +17,18 @@ function showNotice(message, isError) {
 }
 
 function load() {
-  const stored = localStorage.getItem(STORAGE_KEY);
+  let stored;
+  try { stored = localStorage.getItem(STORAGE_KEY); }
+  catch (_) {
+    storageBlocked = true;
+    showNotice('Armazenamento local inacessível. Nenhum dado será alterado; verifique as permissões deste navegador.', true);
+    return;
+  }
   if (!stored) return;
   try { state = parseBackup(stored); }
   catch (error) {
     storageBlocked = true;
-    showNotice(`Dados locais não puderam ser lidos: ${error.message} Não serão sobrescritos. Exporte ou recupere o armazenamento do navegador antes de redefinir.`, true);
+    showNotice(`Dados locais não puderam ser lidos: ${error.message} Não serão sobrescritos. Recupere os dados antes de redefinir.`, true);
     document.querySelector('#reset-invalid').hidden = false;
   }
 }
@@ -109,10 +115,16 @@ function render() {
     notes.value = project.notes; notes.dataset.field = 'notes'; notes.dataset.projectId = project.id;
     notesLabel.append(notes); card.append(notesLabel);
     const decision = element('p', 'decision');
-    const values = Object.values(project.checks);
-    decision.textContent = values.includes('fail') ? 'Decisão: HOLD — resolver ou registrar aceitação humana.' :
-      values.every((v) => v === 'pass' || v === 'na') ? 'Decisão: checklist concluído — ainda exige decisão e aprovação humana.' :
-      'Decisão: NÃO REVISADO — itens pendentes.';
+    const evaluation = evaluateProject(project);
+    if (evaluation.status === 'hold') {
+      decision.textContent = `Status: HOLD — ${evaluation.counts.fail} falha(s); resolva ou documente uma decisão humana. ${evaluation.pendingCheckIds.length} item(ns) também pendente(s).`;
+      decision.classList.add('hold');
+    } else if (evaluation.status === 'incomplete') {
+      decision.textContent = `Status: INCOMPLETO — ${evaluation.pendingCheckIds.length} item(ns) não revisado(s).`;
+    } else {
+      decision.textContent = `Checklist completo — ${evaluation.counts.pass} passou, ${evaluation.counts.na} N/A. Revisão e autorização de publicação continuam humanas.`;
+      decision.classList.add('complete');
+    }
     card.append(decision);
     if (storageBlocked) card.querySelectorAll('input, textarea, select, button').forEach((node) => { node.disabled = true; });
     list.append(card);
@@ -158,10 +170,22 @@ list.addEventListener('click', (event) => {
   save(); render();
 });
 
-document.querySelector('#export').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'release-desk-backup.json'; link.click();
+function downloadJson(filename, value) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 0);
+}
+
+document.querySelector('#export').addEventListener('click', () => {
+  downloadJson('release-desk-backup.json', state);
+});
+
+document.querySelector('#export-report').addEventListener('click', () => {
+  try { downloadJson('release-desk-evaluation-report.json', buildReport(state.projects, new Date().toISOString())); }
+  catch (error) { showNotice(`Não foi possível gerar o relatório: ${error.message}`, true); }
 });
 
 importInput.addEventListener('change', async () => {
@@ -178,12 +202,22 @@ importInput.addEventListener('change', async () => {
 
 document.querySelector('#reset-invalid').addEventListener('click', () => {
   if (!confirm('Substituir o conteúdo local inválido por uma lista vazia?')) return;
-  localStorage.removeItem(STORAGE_KEY); state = emptyState(); storageBlocked = false;
-  document.querySelector('#reset-invalid').hidden = true; showNotice('', false); render();
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    state = emptyState(); storageBlocked = false;
+    document.querySelector('#reset-invalid').hidden = true; showNotice('', false); render();
+    form.querySelectorAll('input,button').forEach((node) => { node.disabled = false; });
+    document.querySelector('#export').disabled = false;
+    document.querySelector('#export-report').disabled = false;
+    importInput.disabled = false;
+  } catch (_) {
+    showNotice('Não foi possível redefinir: o armazenamento local está inacessível.', true);
+  }
 });
 
 load();
 form.querySelectorAll('input,button').forEach((node) => { node.disabled = storageBlocked; });
 document.querySelector('#export').disabled = storageBlocked;
+document.querySelector('#export-report').disabled = storageBlocked;
 importInput.disabled = storageBlocked;
 render();
