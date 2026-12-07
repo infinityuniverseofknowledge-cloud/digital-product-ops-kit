@@ -55,3 +55,43 @@ test('summary distinguishes complete, pending, and held projects', () => {
   const held = project('held', { rights: 'fail' });
   assert.deepEqual(Core.summarize([complete, pending, held]), { projects: 3, reviewed: 1, open: 1, hold: 1 });
 });
+
+test('evaluation separates held, incomplete, and complete-but-human-only outcomes', () => {
+  const incomplete = project('incomplete');
+  const held = project('held', { rights: 'fail' });
+  const complete = project('complete', Object.fromEntries(Core.CHECKS.map(({ id }) => [id, 'pass'])));
+  const notApplicable = project('na', Object.fromEntries(Core.CHECKS.map(({ id }) => [id, 'na'])));
+
+  assert.equal(Core.evaluateProject(incomplete).status, 'incomplete');
+  assert.equal(Core.evaluateProject(incomplete).pendingCheckIds.length, Core.CHECKS.length);
+  assert.equal(Core.evaluateProject(held).status, 'hold');
+  assert.equal(Core.evaluateProject(held).failedCheckIds[0], 'rights');
+  for (const item of [complete, notApplicable]) {
+    const result = Core.evaluateProject(item);
+    assert.equal(result.status, 'human_review_required');
+    assert.equal(result.checklistComplete, true);
+    assert.equal(result.releaseAuthorized, false);
+  }
+});
+
+test('builds a truthful portable evaluation report with device-time caveat', () => {
+  const item = Core.normalizeProject({ id: 'report', name: 'Report', notes: 'A\u0000B', checks: { privacy: 'pass' } });
+  const report = Core.buildReport([item], '2026-12-07T14:00:00.000Z');
+  assert.equal(report.reportType, 'infinity-knowledge-release-desk-evaluation');
+  assert.equal(report.generatedAt, '2026-12-07T14:00:00.000Z');
+  assert.match(report.timestampNote, /não é carimbo certificado/);
+  assert.match(report.decisionPolicy, /nunca autoriza release/);
+  assert.equal(report.projects[0].evaluation.status, 'incomplete');
+  assert.equal(report.projects[0].checks.length, Core.CHECKS.length);
+  assert.equal(report.projects[0].notes, 'AB');
+  assert.throws(() => Core.buildReport([item], 'not-a-time'), /Data de geração/);
+});
+
+test('report validates its input count and sanitizes unnormalized project data', () => {
+  const raw = { id: 'raw', name: ' Raw ', notes: 'X'.repeat(4000), checks: { rights: 'untrusted' } };
+  const report = Core.buildReport([raw], '2026-12-07T14:00:00Z');
+  assert.equal(report.projects[0].name, 'Raw');
+  assert.equal(report.projects[0].notes.length, 3000);
+  assert.equal(report.projects[0].checks.find(({ id }) => id === 'rights').state, 'not_reviewed');
+  assert.throws(() => Core.buildReport(Array(501).fill(raw)), /limite|inválida/);
+});

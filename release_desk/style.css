@@ -35,6 +35,8 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 .check-row { display: grid; grid-template-columns: 1fr minmax(130px, .55fr); align-items: center; gap: .5rem; font-weight: 400; }
 .field textarea { resize: vertical; }
 .decision { border-left: 4px solid #176b87; padding-left: .7rem; font-weight: 700; }
+.decision.hold { border-color: #a93232; color: #7a1d1d; }
+.decision.complete { border-color: #277044; color: #205a37; }
 .empty { padding: 1.2rem; text-align: center; color: #52606d; }
 footer { margin-top: 2rem; color: #52606d; font-size: .9rem; }
 @media (max-width: 520px) { .wrap { width: min(100% - 1rem, 960px); } .toolbar { align-items: flex-start; flex-direction: column; } .check-row { grid-template-columns: 1fr; } }

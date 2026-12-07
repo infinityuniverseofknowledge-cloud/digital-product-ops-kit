@@ -1,6 +1,6 @@
 # Release Desk (local MVP)
 
-A small, offline-first review tracker for static digital products. It records projects, versions, review dates, source references, checklist results, and follow-up notes. The summary distinguishes reviewed, open, and HOLD records.
+A small, offline-first review tracker for static digital products. It records projects, versions, review dates, source references, checklist results, and follow-up notes. The summary distinguishes complete checklists, incomplete work, and HOLD records; a complete checklist still requires human release review.
 
 ## Run locally
 
@@ -15,7 +15,8 @@ Open `http://127.0.0.1:8765/` on the same device. Stop the server with Ctrl+C. T
 ## Data and safeguards
 
 - Project records are stored in the browser's local storage for this local origin.
-- Use Export JSON for a backup and Import JSON to restore it; importing replaces existing records after confirmation.
+- Use **Exportar backup JSON** for a restorable backup; **Importar backup JSON** replaces existing records only after confirmation.
+- **Exportar relatório de avaliação** creates a separate JSON snapshot with check labels/states, counts, blockers, and the device-reported generation time. The report includes project metadata and notes; handle it as potentially sensitive. Its timestamp is not certified and its checklist is not proof of tests or authorization.
 - Do not store credentials, personal data, confidential evidence, or secrets. Treat backups and project notes as potentially sensitive.
 - User-provided text is rendered as text, not HTML. The page uses a restrictive Content Security Policy and makes no network requests.
 - The checklist is an aide-mémoire only. It cannot establish legal rights, security, accessibility compliance, product quality, or sale readiness.
